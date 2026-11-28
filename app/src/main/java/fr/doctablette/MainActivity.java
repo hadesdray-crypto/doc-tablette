@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     ProgressBar updBar;
     EditText wifiField;
     ExtraScreens extra;
+    SystemInstall sys;
 
     // =====================================================================
     // Cycle de vie
@@ -118,6 +119,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("dt", MODE_PRIVATE);
         usb = (UsbManager) getSystemService(USB_SERVICE);
         extra = new ExtraScreens(this);
+        sys = new SystemInstall(this);
         IntentFilter f = new IntentFilter();
         f.addAction(ACTION_USB_PERM);
         f.addAction(ACTION_INSTALL);
@@ -209,7 +211,7 @@ public class MainActivity extends Activity {
             ask("Quitter ?", "Voulez-vous quitter Doc Tablette ?", "Quitter", this::finish);
             return;
         }
-        if ((top().equals("FASTBOOT") && extra.fbBusy) || (top().equals("BACKUP") && extra.backupBusy)) {
+        if ((top().equals("FASTBOOT") && extra.fbBusy) || (top().equals("BACKUP") && extra.backupBusy) || (top().equals("SYSTEME") && sys.busy)) {
             toast("Attendez la fin de l'opération en cours, ou touchez « Arrêter ».");
             return;
         }
@@ -259,6 +261,7 @@ public class MainActivity extends Activity {
             case "HARDWARE": return "Câbles et matériel";
             case "BRANDS": return "Marques";
             case "FASTBOOT": return "Mode bootloader (fastboot)";
+            case "SYSTEME": return "Installer un nouveau système";
             case "PHOTO": return "Trouver le modèle par photo";
             case "ODIN": return "Mode Téléchargement Samsung";
             case "CHIP": return "Puces : Archos et tablettes chinoises";
@@ -471,6 +474,7 @@ public class MainActivity extends Activity {
             case "HARDWARE": extra.hardwareScreen(c); break;
             case "BRANDS": extra.brandsScreen(c); break;
             case "FASTBOOT": extra.fastbootScreen(c); break;
+            case "SYSTEME": sys.screen(c); break;
             case "PHOTO": extra.photoScreen(c); break;
             case "ODIN": extra.odinScreen(c); break;
             case "CHIP": extra.chipScreen(c); break;
@@ -531,6 +535,7 @@ public class MainActivity extends Activity {
         }
         c.addView(btn("Que faire maintenant ? (détection)", false, v -> go("SITUATION")));
         c.addView(btn("Sauvegarder photos et vidéos", false, v -> go("BACKUP")));
+        c.addView(btn("Installer un nouveau système (plus rapide)", false, v -> go("SYSTEME")));
         c.addView(btn("Guide de dépannage et recherche", false, v -> go("GUIDE")));
         c.addView(btn("Photographier l'étiquette (trouver le modèle)", false, v -> go("PHOTO")));
         c.addView(btn("Mode simple (très facile)", false, v -> {
@@ -568,6 +573,12 @@ public class MainActivity extends Activity {
         if (i == null || !UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())) return;
         UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
         if (d == null) return;
+        if (top().equals("SYSTEME")) {
+            // pendant l'installation d'un système, on reste sur l'assistant : il suit lui-même les changements de mode
+            scanUsb(true);
+            render();
+            return;
+        }
         if (UsbAdbChannel.hasAdbInterface(d)) {
             stack.remove("CONNECT");
             stack.add("CONNECT");
@@ -1191,6 +1202,10 @@ public class MainActivity extends Activity {
             extra.onImage(data.getData());
             return;
         }
+        if ((req == SystemInstall.REQ_RECOVERY || req == SystemInstall.REQ_ZIP) && res == RESULT_OK && data != null) {
+            sys.onPicked(req, data.getData());
+            return;
+        }
         if (req == ExtraScreens.REQ_TREE && res == RESULT_OK && data != null) {
             extra.onTree(data.getData());
             return;
@@ -1502,7 +1517,7 @@ public class MainActivity extends Activity {
                 } else {
                     connectMsg = "Accès USB refusé. Rebranchez le câble et touchez « OK » à la demande.";
                 }
-                if (top().equals("CONNECT") || top().equals("FASTBOOT") || top().equals("ODIN") || top().equals("CHIP")) render();
+                if (top().equals("CONNECT") || top().equals("FASTBOOT") || top().equals("ODIN") || top().equals("CHIP") || top().equals("SYSTEME")) render();
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(a)) {
                 UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 if (link.usbDevice != null && d != null && link.usbDevice.getDeviceName().equals(d.getDeviceName())) {

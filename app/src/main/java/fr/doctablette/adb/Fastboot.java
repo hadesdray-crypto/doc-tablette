@@ -127,6 +127,14 @@ public final class Fastboot {
         return command("flash:" + partition, 600000);
     }
 
+    /** Démarre une image une seule fois sans l'installer (ex. menu de secours TWRP). */
+    public Reply boot(InputStream in, long len, Progress p) throws IOException {
+        long max = maxDownload();
+        if (max > 0 && len > max) throw new IOException("Image trop grosse pour un seul envoi (" + len + " > " + max + " octets)");
+        download(in, len, p);
+        return command("boot", 30000);
+    }
+
     public long maxDownload() {
         try {
             String v = getvar("max-download-size").trim();

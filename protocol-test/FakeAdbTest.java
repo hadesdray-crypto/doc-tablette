@@ -46,7 +46,7 @@ public class FakeAdbTest {
     static final class Fake implements Runnable {
         final Side s; final List<RSAPublicKey> known; final boolean approve;
         Fake(Side s, List<RSAPublicKey> known, boolean approve) { this.s = s; this.known = known; this.approve = approve; }
-        int[] hdr = new int[3]; byte[] data;
+        int[] hdr = new int[3]; byte[] data; static volatile byte[] sideloaded;
         boolean rd() throws IOException {
             byte[] h = new byte[24]; int o = 0;
             while (o < 24) { int r = s.read(h, o, 24 - o, 5000); if (r < 0) return false; if (r == 0) return false; o += r; }
@@ -109,7 +109,7 @@ public class FakeAdbTest {
                 while (rd()) {
                     if (hdr[0] == OPEN) {
                         int local = hdr[1]; String svc = new String(data, 0, data.length - 1, StandardCharsets.UTF_8);
-                        boolean knownSvc = svc.startsWith("shell:echo ") || svc.equals("shell:big") || svc.startsWith("exec:head -c ");
+                        boolean knownSvc = svc.startsWith("shell:echo ") || svc.equals("shell:big") || svc.startsWith("exec:head -c ") || svc.startsWith("sideload-host:");
                         if (knownSvc) tx(OKAY, rid, local, new byte[0]);
                         if (svc.startsWith("shell:echo ")) { tx(WRTE, rid, local, (svc.substring(11) + "\n").getBytes()); waitOk(); tx(CLSE, rid, local, new byte[0]); }
                         else if (svc.equals("shell:big")) {
@@ -120,6 +120,21 @@ public class FakeAdbTest {
                             int n = Integer.parseInt(svc.substring(13).split(" ")[0]); int got = 0; long sum = 0;
                             while (got < n) { if (!rd()) return; if (hdr[0] != WRTE) continue; got += data.length; for (byte x : data) sum += x & 0xff; tx(OKAY, rid, local, new byte[0]); }
                             tx(WRTE, rid, local, ("got=" + got + " sum=" + sum + "\n").getBytes()); waitOk(); tx(CLSE, rid, local, new byte[0]);
+                        } else if (svc.startsWith("sideload-host:")) {
+                            String[] p = svc.substring(14).split(":"); long size = Long.parseLong(p[0]); int bs = Integer.parseInt(p[1]);
+                            int nb = (int) ((size + bs - 1) / bs); ByteArrayOutputStream all = new ByteArrayOutputStream();
+                            byte[][] got = new byte[nb][];
+                            Integer[] order = new Integer[nb]; for (int i = 0; i < nb; i++) order[i] = nb - 1 - i; // dans le désordre
+                            for (int bi : order) {
+                                tx(WRTE, rid, local, String.format("%08d", bi).getBytes()); waitOk();
+                                int need = (int) Math.min(bs, size - (long) bi * bs); ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                while (bo.size() < need) { if (!rd()) return; if (hdr[0] == WRTE) { bo.write(data); tx(OKAY, rid, local, new byte[0]); } }
+                                got[bi] = bo.toByteArray();
+                            }
+                            for (byte[] g : got) all.write(g);
+                            sideloaded = all.toByteArray();
+                            tx(WRTE, rid, local, "DONEDONE".getBytes()); waitOk();
+                            while (rd()) if (hdr[0] == CLSE) break;
                         } else tx(CLSE, 0, local, new byte[0]);
                     }
                     rid++;
@@ -158,6 +173,10 @@ public class FakeAdbTest {
         String r = cx.execWithInput("head -c " + payload.length + " > /x", new ByteArrayInputStream(payload), 20000);
         check("envoi d'un fichier de 300 Ko intact", r.trim().equals("got=300000 sum=" + sum) && last[0] == 300000);
         check("commande inconnue refusée proprement", failsWith(cx));
+        final byte[] zip = new byte[200000]; new Random(7).nextBytes(zip);
+        long[] top = {0}; cx.setProgress(v -> top[0] = v);
+        boolean sl = cx.sideloadHost(zip.length, (off, b, len) -> { int n = (int) Math.min(len, zip.length - off); System.arraycopy(zip, (int) off, b, 0, n); return n; }, 5000);
+        check("envoi d'un paquet .zip au menu de secours (morceaux dans le désordre) intact", sl && Arrays.equals(zip, Fake.sideloaded) && top[0] == zip.length);
         cx.close();
         boolean[] asked2 = {false};
         AdbConnection cx2 = connect(c2, known, true, asked2);

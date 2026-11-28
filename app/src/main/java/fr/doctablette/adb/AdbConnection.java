@@ -268,4 +268,109 @@ public final class AdbConnection {
             }
         }
     }
+
+    // ---------- envoi d'un paquet .zip au menu de secours (« adb sideload ») ----------
+    /** Lecture à un endroit précis du fichier (le menu de secours demande les morceaux dans le désordre). */
+    public interface BlockSource {
+        /** Remplit b à partir de la position offset ; renvoie le nombre d'octets lus. */
+        int read(long offset, byte[] b, int len) throws IOException;
+    }
+
+    /** Taille des morceaux demandés par le menu de secours (valeur de l'outil officiel). */
+    public static final int SIDELOAD_BLOCK = 65536;
+
+    /**
+     * Envoie un paquet au menu de secours en mode « sideload » (protocole « sideload-host » de l'outil officiel).
+     * Le menu de secours demande chaque morceau par son numéro (8 chiffres), puis envoie « DONEDONE » quand
+     * l'installation est finie. Renvoie false si ce protocole n'est pas pris en charge (la commande est refusée).
+     */
+    public synchronized boolean sideloadHost(long size, BlockSource src, long idleMs) throws IOException {
+        if (closed) throw new IOException("Pas de connexion");
+        abortRequested = false;
+        final int local = nextLocal++;
+        byte[] svc = ("sideload-host:" + size + ":" + SIDELOAD_BLOCK).getBytes(StandardCharsets.US_ASCII);
+        byte[] svcz = new byte[svc.length + 1];
+        System.arraycopy(svc, 0, svcz, 0, svc.length);
+        send(A_OPEN, local, 0, svcz, svcz.length);
+        long deadline = System.currentTimeMillis() + Math.max(idleMs, 30000);
+        int remote = 0;
+        boolean opened = false;
+        byte[] blk = new byte[SIDELOAD_BLOCK];
+        long highest = 0;
+        while (true) {
+            if (abortRequested) {
+                abortRequested = false;
+                try {
+                    send(A_CLSE, local, remote, new byte[0], 0);
+                } catch (IOException ignored) {
+                }
+                throw new IOException("Arrêté à votre demande");
+            }
+            if (System.currentTimeMillis() > deadline) throw new IOException("Le menu de secours ne répond plus");
+            Msg m = recv(1000);
+            if (m == null) continue;
+            deadline = System.currentTimeMillis() + idleMs;
+            if (m.cmd == A_OKAY && m.arg1 == local) {
+                remote = m.arg0;
+                opened = true;
+            } else if (m.cmd == A_CLSE && m.arg1 == local) {
+                if (!opened) return false;
+                throw new IOException("Le menu de secours a coupé l'envoi (fichier refusé ou incomplet)");
+            } else if (m.cmd == A_CLSE && m.arg1 == 0 && !opened) {
+                return false;
+            } else if (m.cmd == A_WRTE && m.arg1 == local) {
+                remote = m.arg0;
+                opened = true;
+                send(A_OKAY, local, remote, new byte[0], 0);
+                String req = new String(m.data, StandardCharsets.US_ASCII).trim();
+                if (req.startsWith("DONEDONE")) {
+                    try {
+                        send(A_CLSE, local, remote, new byte[0], 0);
+                    } catch (IOException ignored) {
+                    }
+                    if (progress != null) progress.sent(size);
+                    return true;
+                }
+                if (req.startsWith("FAILFAIL")) throw new IOException("Installation refusée par le menu de secours");
+                long n;
+                try {
+                    n = Long.parseLong(req.substring(0, Math.min(8, req.length())));
+                } catch (NumberFormatException e) {
+                    throw new IOException("Demande inattendue du menu de secours : " + req);
+                }
+                long off = n * SIDELOAD_BLOCK;
+                if (n < 0 || off >= size) throw new IOException("Morceau demandé hors du fichier (" + n + ")");
+                int len = (int) Math.min(SIDELOAD_BLOCK, size - off);
+                int got = 0;
+                while (got < len) {
+                    byte[] tmp = got == 0 ? blk : new byte[len - got];
+                    int r = src.read(off + got, tmp, len - got);
+                    if (r <= 0) throw new IOException("Lecture du fichier impossible");
+                    if (tmp != blk) System.arraycopy(tmp, 0, blk, got, r);
+                    got += r;
+                }
+                for (int o = 0; o < len; o += peerMaxData) {
+                    int c = Math.min(peerMaxData, len - o);
+                    byte[] part = new byte[c];
+                    System.arraycopy(blk, o, part, 0, c);
+                    send(A_WRTE, local, remote, part, c);
+                    if (!waitOkay(local, idleMs)) throw new IOException("Le menu de secours ne répond plus");
+                }
+                highest = Math.max(highest, off + len);
+                if (progress != null) progress.sent(highest);
+            }
+        }
+    }
+
+    /** Attend l'accusé de réception d'un morceau ; répond aux demandes qui arrivent entre-temps. */
+    private boolean waitOkay(int local, long idleMs) throws IOException {
+        long end = System.currentTimeMillis() + idleMs;
+        while (System.currentTimeMillis() < end) {
+            Msg m = recv(1000);
+            if (m == null) continue;
+            if (m.cmd == A_OKAY && m.arg1 == local) return true;
+            if (m.cmd == A_CLSE && m.arg1 == local) throw new IOException("Le menu de secours a coupé l'envoi");
+        }
+        return false;
+    }
 }

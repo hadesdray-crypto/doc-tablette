@@ -11,7 +11,7 @@ public class FakeFastbootTest {
     /** Faux appareil fastboot : répond aux commandes dans l'ordre. */
     static final class Dev implements AdbChannel {
         final ArrayDeque<byte[]> out = new ArrayDeque<>();
-        byte[] flashed; String flashedName; long expect = -1; ByteArrayOutputStream rx = new ByteArrayOutputStream();
+        byte[] flashed, booted; String flashedName; long expect = -1; ByteArrayOutputStream rx = new ByteArrayOutputStream();
         public void write(byte[] b, int off, int len) {
             if (expect >= 0) { rx.write(b, off, len); if (rx.size() >= expect) { expect = -1; r("OKAY"); } return; }
             String c = new String(b, off, len, StandardCharsets.US_ASCII);
@@ -20,6 +20,7 @@ public class FakeFastbootTest {
             else if (c.startsWith("download:")) { expect = Long.parseLong(c.substring(9), 16); rx = new ByteArrayOutputStream(); r("DATA" + c.substring(9)); }
             else if (c.startsWith("flash:")) { flashed = rx.toByteArray(); flashedName = c.substring(6); r("INFOecriture…"); r("OKAY"); }
             else if (c.equals("reboot")) r("OKAY");
+            else if (c.equals("boot")) { booted = rx.toByteArray(); r("OKAY"); }
             else r("FAILunknown command");
         }
         void r(String s) { out.add(s.getBytes(StandardCharsets.US_ASCII)); }
@@ -48,6 +49,8 @@ public class FakeFastbootTest {
         refused = false;
         try { f.flash("boot", new ByteArrayInputStream(new byte[2000000]), 2000000, null); } catch (IOException e) { refused = true; }
         ok(refused, "image trop grosse refusée avant envoi");
+        byte[] rec = new byte[70000]; new Random(3).nextBytes(rec);
+        ok(f.boot(new ByteArrayInputStream(rec), rec.length, null).ok && Arrays.equals(d.booted, rec), "démarrage d'une image sans l'installer (boot)");
         ok(f.command("reboot", 3000).ok, "reboot");
         System.out.println(fails == 0 ? "TOUT PASSE" : fails + " ECHEC(S)");
         System.exit(fails == 0 ? 0 : 1);

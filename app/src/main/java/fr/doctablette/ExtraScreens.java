@@ -95,7 +95,11 @@ final class ExtraScreens {
         }
         if (s.kind == Situation.ODIN) c.addView(a.btn("Ouvrir le mode Téléchargement Samsung", true, v -> a.go("ODIN")));
         if (chipDevice() != null) c.addView(a.btn("Ouvrir l'écran des puces (Archos, tablettes chinoises)", true, v -> a.go("CHIP")));
-        if (s.kind == Situation.FASTBOOT) c.addView(a.btn("Ouvrir les outils fastboot", true, v -> a.go("FASTBOOT")));
+        if (s.kind == Situation.FASTBOOT) {
+            c.addView(a.btn("Installer un nouveau système (plus rapide)", true, v -> a.go("SYSTEME")));
+            c.addView(a.btn("Ouvrir les outils fastboot", false, v -> a.go("FASTBOOT")));
+        }
+        if (s.kind == Situation.RECOVERY || s.kind == Situation.SIDELOAD) c.addView(a.btn("Continuer l'installation d'un système", true, v -> a.go("SYSTEME")));
         if (s.kind == Situation.UNAUTHORIZED) c.addView(a.btn("Réessayer la connexion", true, v -> a.go("CONNECT")));
         c.addView(a.btn("Voir le guide pour ce cas", false, v -> openGuide(s.query)));
         c.addView(a.btn("Chercher à nouveau", false, v -> {
@@ -520,6 +524,7 @@ final class ExtraScreens {
             fb.command("reboot", 8000);
             fbSay("Données effacées" + (c2.ok ? "" : " (cache non vidé : " + c2.text + ")") + ". Redémarrage demandé : le premier démarrage peut durer plusieurs minutes.");
         }))));
+        c.addView(a.btn("Installer un nouveau système (assistant)", true, v -> a.go("SYSTEME")));
         c.addView(a.tv("Installer une image (avancé)", 17, MainActivity.ACCENT, true));
         final EditText e = new EditText(a);
         e.setText(fbPartition);

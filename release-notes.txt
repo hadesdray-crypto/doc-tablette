@@ -1,9 +1,5 @@
-- Nouveau : bouton « Effacer toutes les données (état d'usine) » dans le mode fastboot, avec confirmation, pour tenter de relancer une tablette bloquée au démarrage.
-- Correction : certains écrans (connexion, réparation, copie) ne s'affichaient plus (« Cet écran n'a pas pu s'afficher »).
-- Rien ne s'installe sur la tablette sans avoir montré le nom et la taille du fichier et demandé confirmation.
-- « Arrêter » arrête vraiment : réparations, annulation des réglages et copie des photos s'interrompent sur la commande en cours.
-- Pendant une copie ou une écriture fastboot, la flèche retour prévient au lieu de quitter l'écran.
-- Les tablettes sans Play Store ne sont plus signalées « terminé » à tort pour les mises à jour d'applis.
-- Le guide et la lecture des photos ne figent plus l'écran sur les téléphones lents.
-- Nettoyage : code inutile retiré, fichiers internes allégés (25 Ko de moins), notes de travail retirées de l'appli.
-- Textes plus exacts : ce qui passe par Internet, le fichier de test déposé dans Téléchargements, ce qui est confirmé avant d'agir.
+- Nouveau : « Installer un nouveau système (plus rapide) ». Depuis le téléphone, sans ordinateur : installation du menu de secours TWRP en mode bootloader, effacement complet, puis envoi du système (.zip) et du petit paquet Google.
+- L'assistant suit tout seul les changements de mode de la tablette (bootloader, menu de secours, réception de fichier) et se reconnecte.
+- Envoi des gros fichiers au menu de secours avec le protocole officiel, et l'ancien protocole en secours si le premier est refusé.
+- Le menu de secours est démarré tout de suite après installation ; si la tablette refuse, une autre méthode est essayée, puis la marche à suivre est affichée.
+- Le mode bootloader et la détection proposent directement l'assistant.
