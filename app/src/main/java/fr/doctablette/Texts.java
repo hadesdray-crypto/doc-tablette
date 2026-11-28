@@ -11,12 +11,17 @@ final class Texts {
                     + "3. Touchez « Bilan » pour voir la santé de la tablette, puis « Tout réparer ».\n\n"
                     + "Le contenu de la tablette ne quitte jamais le téléphone. Internet ne sert qu'aux mises à jour de Doc Tablette et, pour le mode photo, aux modules de lecture fournis par les services Google.";
 
-    static final String HELP =
-            "ACTIVER LE DÉBOGAGE USB SUR LA TABLETTE (une seule fois)\n"
-                    + "1. Ouvrez « Paramètres » puis « À propos de la tablette » (parfois « Informations sur le logiciel »).\n"
+    /** Les étapes pour activer le débogage USB : affichées dans l'aide et sur la fiche d'une tablette sans débogage. */
+    static final String DEBUG_STEPS =
+            "1. Ouvrez « Paramètres » puis « À propos de la tablette » (parfois « Informations sur le logiciel »).\n"
                     + "2. Touchez 7 fois « Numéro de build ». Un message dit que vous êtes développeur.\n"
                     + "3. Revenez dans « Paramètres » puis « Options pour les développeurs ».\n"
-                    + "4. Activez « Débogage USB ».\n\n"
+                    + "4. Activez « Débogage USB ».\n"
+                    + "5. Branchez le câble au téléphone. Sur la tablette, touchez « Autoriser » (cochez « Toujours autoriser »).";
+
+    static final String HELP =
+            "ACTIVER LE DÉBOGAGE USB SUR LA TABLETTE (une seule fois)\n"
+                    + DEBUG_STEPS + "\n\n"
                     + "BRANCHER\n"
                     + "Reliez la tablette au téléphone avec un câble qui transmet les données (pas un câble de charge seule). "
                     + "Si les deux prises sont différentes, utilisez un adaptateur OTG. Quand la tablette demande « Autoriser le débogage USB ? », touchez « Autoriser ».\n\n"

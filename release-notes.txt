@@ -1,3 +1,9 @@
+- Nouveau : « Envoyer des applis ». Branchée par le câble, la tablette reçoit directement les applis que vous choisissez : plusieurs fichiers .apk à la fois, ou des applis déjà installées sur ce téléphone (liste avec icône, recherche, cases à cocher).
+- Les applis livrées en plusieurs morceaux (bundles) sont envoyées et installées en une seule fois.
+- Avant l'envoi, l'appli vérifie que la tablette peut installer chaque appli (version d'Android et processeur). Sinon, elle l'explique en français (par exemple « Cette appli demande Android 8.0, la tablette a Android 7.1 ») et n'envoie rien.
+- Une barre de progression par appli, un résultat clair (installée ou refusée avec la raison en français), et nettoyage automatique de la tablette après l'envoi.
+- Nouveau : fiche de la tablette dès la connexion (marque, modèle, nom de code, Android et niveau d'API, processeur, mémoire, stockage libre, batterie, écran).
+- Tablette branchée mais sans débogage USB : l'appli affiche ce que le câble révèle (fabricant, produit, identifiants) et les étapes pour activer le débogage.
 - Nouveau : « Installer un nouveau système (plus rapide) ». Depuis le téléphone, sans ordinateur : installation du menu de secours TWRP en mode bootloader, effacement complet, puis envoi du système (.zip) et du petit paquet Google.
 - L'assistant suit tout seul les changements de mode de la tablette (bootloader, menu de secours, réception de fichier) et se reconnecte.
 - Envoi des gros fichiers au menu de secours avec le protocole officiel, et l'ancien protocole en secours si le premier est refusé.

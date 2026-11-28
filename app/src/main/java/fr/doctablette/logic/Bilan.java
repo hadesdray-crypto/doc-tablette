@@ -12,6 +12,8 @@ public final class Bilan {
             "echo \"M=$(getprop ro.product.manufacturer)\"; echo \"N=$(getprop ro.product.model)\"; "
                     + "echo \"V=$(getprop ro.build.version.release)\"; echo \"S=$(getprop ro.build.version.sdk)\"; "
                     + "echo \"A=$(getprop ro.product.cpu.abi)\"; echo \"ANIM=$(settings get global window_animation_scale)\"; "
+                    + "echo \"B=$(getprop ro.product.brand)\"; echo \"D=$(getprop ro.product.device)\"; "
+                    + "echo \"L=$(getprop ro.product.cpu.abilist)\"; echo \"W=$(wm size 2>/dev/null | tail -n 1)\"; echo \"WD=$(wm density 2>/dev/null | tail -n 1)\"; "
                     + "echo ===BAT; dumpsys battery; echo ===MEM; grep -E 'MemTotal|MemAvailable' /proc/meminfo; "
                     + "echo ===DF; df /data | tail -n 1; echo ===PKG; pm list packages -3 | wc -l";
 
@@ -27,7 +29,8 @@ public final class Bilan {
         }
     }
 
-    public String maker = "", model = "", android = "", abi = "", animScale = "";
+    public String maker = "", model = "", android = "", abi = "", animScale = "", brand = "", device = "", abiList = "";
+    public int screenW = -1, screenH = -1, density = -1;
     public int sdk = -1, batteryLevel = -1, batteryHealth = -1, tempTenths = -1, userApps = -1;
     public long ramTotalKb = -1, ramAvailKb = -1, storTotalKb = -1, storFreeKb = -1;
 
@@ -48,6 +51,15 @@ public final class Bilan {
                 else if (l.startsWith("S=")) b.sdk = toInt(l.substring(2), -1);
                 else if (l.startsWith("A=")) b.abi = l.substring(2);
                 else if (l.startsWith("ANIM=")) b.animScale = l.substring(5);
+                else if (l.startsWith("B=")) b.brand = l.substring(2);
+                else if (l.startsWith("D=")) b.device = l.substring(2);
+                else if (l.startsWith("L=")) b.abiList = l.substring(2);
+                else if (l.startsWith("WD=")) b.density = firstInt(l.substring(3), 1);
+                else if (l.startsWith("W=")) {
+                    int[] wh = size(l.substring(2));
+                    b.screenW = wh[0];
+                    b.screenH = wh[1];
+                }
             } else if (section.equals("===BAT")) {
                 if (l.startsWith("level:")) b.batteryLevel = toInt(l.substring(6).trim(), -1);
                 else if (l.startsWith("health:")) b.batteryHealth = toInt(l.substring(7).trim(), -1);
@@ -69,6 +81,54 @@ public final class Bilan {
             }
         }
         return b;
+    }
+
+    /** « Physical size: 800x1280 » donne {800, 1280} ; {-1, -1} si illisible. */
+    static int[] size(String t) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*x\\s*(\\d+)").matcher(t);
+        if (m.find()) return new int[]{toInt(m.group(1), -1), toInt(m.group(2), -1)};
+        return new int[]{-1, -1};
+    }
+
+    private static int firstInt(String t, int unused) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(t);
+        return m.find() ? toInt(m.group(1), -1) : -1;
+    }
+
+    /** Processeurs de la tablette, du plus au moins utilisé (liste ro.product.cpu.abilist, sinon ro.product.cpu.abi). */
+    public List<String> abis() {
+        List<String> r = Compat.parseAbis(abiList);
+        if (r.isEmpty()) r = Compat.parseAbis(abi);
+        return r;
+    }
+
+    /** Fiche d'identité de la tablette : paires {intitulé, valeur}, seulement ce qui a été lu. */
+    public List<String[]> fiche() {
+        List<String[]> r = new ArrayList<>();
+        String br = !brand.isEmpty() ? brand : maker;
+        if (!br.isEmpty()) r.add(new String[]{"Marque", cap(br)});
+        if (!maker.isEmpty() && !maker.equalsIgnoreCase(br)) r.add(new String[]{"Fabricant", cap(maker)});
+        if (!model.isEmpty()) r.add(new String[]{"Modèle", model});
+        if (!device.isEmpty()) r.add(new String[]{"Nom de code", device});
+        if (sdk > 0) r.add(new String[]{"Android", (android.isEmpty() ? Compat.androidName(sdk) : android) + " (niveau d'API " + sdk + ")"});
+        List<String> ab = abis();
+        if (!ab.isEmpty()) r.add(new String[]{"Processeur", String.join(", ", ab)});
+        if (ramTotalKb > 0) r.add(new String[]{"Mémoire vive (RAM)", gb(ramTotalKb)});
+        if (storTotalKb > 0) r.add(new String[]{"Stockage libre", gb(storFreeKb) + " sur " + gb(storTotalKb)});
+        if (batteryLevel >= 0) r.add(new String[]{"Batterie", batteryLevel + " %"});
+        if (screenW > 0 && screenH > 0) {
+            String e = screenW + " x " + screenH + " pixels";
+            if (density > 0) {
+                double in = Math.sqrt((double) screenW * screenW + (double) screenH * screenH) / density;
+                e += String.format(java.util.Locale.FRANCE, ", environ %.1f pouces", in);
+            }
+            r.add(new String[]{"Écran", e});
+        }
+        return r;
+    }
+
+    private static String cap(String s) {
+        return s.length() < 2 ? s.toUpperCase(java.util.Locale.ROOT) : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     private static long kb(String l) {

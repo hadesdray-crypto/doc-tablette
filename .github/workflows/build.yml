@@ -28,6 +28,7 @@ jobs:
           java -Dfile.encoding=UTF-8 -cp out FakeFastbootTest
           java -Dfile.encoding=UTF-8 -cp out FakeOdinTest
           java -Dfile.encoding=UTF-8 -cp out FakeChipTest
+          java -Dfile.encoding=UTF-8 -cp out ApkTest
 
       - name: Android SDK (déjà présent sur la machine)
         run: |

@@ -57,6 +57,7 @@ import fr.doctablette.logic.Bilan;
 import fr.doctablette.logic.LicenseCodec;
 import fr.doctablette.logic.Repairs;
 import fr.doctablette.logic.StepRunner;
+import fr.doctablette.logic.UsbIds;
 
 @SuppressWarnings("deprecation")
 public class MainActivity extends Activity {
@@ -108,6 +109,7 @@ public class MainActivity extends Activity {
     EditText wifiField;
     ExtraScreens extra;
     SystemInstall sys;
+    SendApps send;
 
     // =====================================================================
     // Cycle de vie
@@ -120,6 +122,7 @@ public class MainActivity extends Activity {
         usb = (UsbManager) getSystemService(USB_SERVICE);
         extra = new ExtraScreens(this);
         sys = new SystemInstall(this);
+        send = new SendApps(this);
         IntentFilter f = new IntentFilter();
         f.addAction(ACTION_USB_PERM);
         f.addAction(ACTION_INSTALL);
@@ -215,6 +218,10 @@ public class MainActivity extends Activity {
             toast("Attendez la fin de l'opération en cours, ou touchez « Arrêter ».");
             return;
         }
+        if (top().equals("ENVOI") && send.running) {
+            toast("Un envoi est en cours : attendez la fin, ou touchez « Arrêter ».");
+            return;
+        }
         if (top().equals("REPAIR") && busy) {
             ask("Arrêter ?", "Une réparation est en cours. Voulez-vous l'arrêter et revenir en arrière ?", "Arrêter", () -> {
                 stopRepair();
@@ -246,6 +253,7 @@ public class MainActivity extends Activity {
             case "BILAN": return "Bilan de la tablette";
             case "REPAIR": return "Réparer";
             case "APPS": return "Applis de la tablette";
+            case "ENVOI": return "Envoyer des applis";
             case "UPDATES": return "Mises à jour";
             case "TESTS": return "Tests de la tablette";
             case "HELP": return "Aide : brancher la tablette";
@@ -459,6 +467,7 @@ public class MainActivity extends Activity {
             case "BILAN": bilanScreen(c); break;
             case "REPAIR": repairScreen(c); break;
             case "APPS": appsScreen(c); break;
+            case "ENVOI": send.screen(c); break;
             case "UPDATES": updatesScreen(c); break;
             case "TESTS": testsScreen(c); break;
             case "HELP": c.addView(tv(Texts.HELP, 16, TEXT, false)); break;
@@ -544,6 +553,7 @@ public class MainActivity extends Activity {
         }));
         c.addView(btn("Tout réparer", false, v -> go("REPAIR")));
         c.addView(btn("Applis de la tablette", false, v -> go("APPS")));
+        c.addView(btn("Envoyer des applis", false, v -> go("ENVOI")));
         c.addView(btn("Mises à jour", false, v -> go("UPDATES")));
         c.addView(btn("Tests : écran, tactile, son", false, v -> go("TESTS")));
         c.addView(btn("Aide : brancher la tablette", false, v -> go("HELP")));
@@ -641,7 +651,10 @@ public class MainActivity extends Activity {
                 connecting = false;
                 extra.authRefused = false;
                 connectMsg = "Connecté : " + l;
+                bilan = null;
+                bilanMsg = "";
                 render();
+                runBilan(); // la fiche de la tablette se lit toute seule dès la connexion
             });
         }
 
@@ -668,7 +681,9 @@ public class MainActivity extends Activity {
         k.addView(connectStatus);
         c.addView(k);
         if (link.isConnected()) {
-            c.addView(btn("Faire le bilan", true, v -> {
+            ficheCard(c);
+            c.addView(btn("Envoyer des applis", true, v -> go("ENVOI")));
+            c.addView(btn("Faire le bilan", false, v -> {
                 go("BILAN");
                 runBilan();
             }));
@@ -694,6 +709,7 @@ public class MainActivity extends Activity {
                 render();
             }));
         }
+        usbCards(c);
         c.addView(btn("Aide : brancher la tablette", false, v -> go("HELP")));
         c.addView(tv("Connexion Wi-Fi (secours)", 16, TEXT, true));
         c.addView(tv("Seulement si la tablette écoute déjà sur le port 5555. Le câble reste le plus simple.", 14, MUTED, false));
@@ -719,6 +735,68 @@ public class MainActivity extends Activity {
     }
 
     // =====================================================================
+    // Fiche de la tablette (identité) et appareils USB sans débogage
+    // =====================================================================
+    /** Fiche d'identité de la tablette branchée : marque, modèle, Android, processeur, mémoire, stockage, batterie, écran. */
+    void ficheCard(LinearLayout c) {
+        if (bilanBusy && bilan == null) {
+            c.addView(tv(bilanMsg.isEmpty() ? "Lecture de la tablette…" : bilanMsg, 15, MUTED, false));
+            return;
+        }
+        if (bilan == null) {
+            if (!bilanMsg.isEmpty()) c.addView(tv(bilanMsg, 15, C_WARN, false));
+            return;
+        }
+        LinearLayout k = card(C_OK);
+        k.addView(tv("Fiche de la tablette", 17, ACCENT, true));
+        for (String[] r : bilan.fiche()) {
+            TextView t = tv(r[0] + " : " + r[1], 15, TEXT, false);
+            k.addView(t);
+        }
+        c.addView(k);
+    }
+
+    /**
+     * Appareils USB branchés mais sans réponse ADB (débogage USB éteint, ou tablette dans un autre mode) :
+     * ce que dit le descripteur USB, puis les étapes pour activer le débogage.
+     */
+    void usbCards(LinearLayout c) {
+        boolean any = false;
+        for (final UsbDevice d : extra.usbDevices().values()) {
+            if (UsbAdbChannel.hasAdbInterface(d)) continue;
+            Situation sit = Situation.of(d, "", false, false);
+            boolean noDebug = sit.kind == Situation.MTP || sit.kind == Situation.STORAGE || sit.kind == Situation.UNKNOWN;
+            if (noDebug) any = true;
+            LinearLayout k = card(C_WARN);
+            k.addView(tv(noDebug ? "Appareil branché : le débogage USB n'est pas activé" : "Appareil branché", 16, TEXT, true));
+            String maker = null, prod = null;
+            try {
+                maker = d.getManufacturerName();
+                prod = d.getProductName();
+            } catch (Exception ignored) {
+            }
+            String known = UsbIds.vendor(d.getVendorId());
+            if (maker == null || maker.trim().isEmpty()) maker = known;
+            k.addView(tv("Fabricant : " + (maker == null || maker.trim().isEmpty() ? "non indiqué" : maker.trim()), 15, TEXT, false));
+            k.addView(tv("Produit : " + (prod == null || prod.trim().isEmpty() ? "non indiqué" : prod.trim()), 15, TEXT, false));
+            k.addView(tv("Identifiants USB : " + String.format("%04x:%04x", d.getVendorId(), d.getProductId()), 13, MUTED, false));
+            k.addView(tv("Ce que le téléphone voit : " + sit.title, 14, MUTED, false));
+            c.addView(k);
+            if (!usb.hasPermission(d)) {
+                c.addView(btn("Lire le nom de l'appareil", false, v -> {
+                    PendingIntent pi = PendingIntent.getBroadcast(this, 0, new Intent(ACTION_USB_PERM).setPackage(getPackageName()),
+                            PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                    usb.requestPermission(d, pi);
+                }));
+            }
+        }
+        if (any) {
+            c.addView(tv("Pour pouvoir lire la tablette et lui envoyer des applis, activez le débogage USB :", 16, TEXT, true));
+            c.addView(tv(Texts.DEBUG_STEPS, 15, TEXT, false));
+        }
+    }
+
+    // =====================================================================
     // Bilan
     // =====================================================================
     void runBilan() {
@@ -738,14 +816,14 @@ public class MainActivity extends Activity {
                     } else {
                         bilanMsg = "La tablette n'a pas donné de réponse lisible. Réessayez.";
                     }
-                    if (top().equals("BILAN")) render();
+                    if (top().equals("BILAN") || top().equals("CONNECT")) render();
                 });
             } catch (IOException e) {
                 ui.post(() -> {
                     bilanBusy = false;
                     lost(e);
                     bilanMsg = TabletLink.explain(e);
-                    if (top().equals("BILAN")) render();
+                    if (top().equals("BILAN") || top().equals("CONNECT")) render();
                 });
             }
         });
@@ -768,6 +846,7 @@ public class MainActivity extends Activity {
         if (!bilanMsg.isEmpty()) c.addView(tv(bilanMsg, 16, C_WARN, false));
         if (bilan != null) {
             c.addView(tv(bilan.title(), 20, TEXT, true));
+            ficheCard(c);
             boolean allOk = true;
             for (Bilan.Item it : bilan.items()) {
                 int col = it.level == Bilan.BAD ? C_BAD : it.level == Bilan.WARN ? C_WARN : C_OK;
@@ -1174,13 +1253,8 @@ public class MainActivity extends Activity {
         c.addView(btn("Mises à jour des applis (Play Store)", false, v -> ask("Play Store", Repairs.PLAY_STORE.explain, "Ouvrir sur la tablette",
                 () -> runSteps(Collections.singletonList(Repairs.PLAY_STORE)))));
         c.addView(tv("Ouvre le Play Store sur la tablette : touchez la photo de profil, puis « Gérer les applis et l'appareil », puis « Tout mettre à jour ».", 13, MUTED, false));
-        c.addView(btn("Installer une appli depuis le téléphone", false, v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("*/*");
-            startActivityForResult(i, REQ_APK);
-        }));
-        c.addView(tv("Choisissez un fichier .apk sur ce téléphone : il est envoyé par le câble et installé (ou mis à jour) sur la tablette.", 13, MUTED, false));
+        c.addView(btn("Installer une appli depuis le téléphone", false, v -> go("ENVOI")));
+        c.addView(tv("Ouvre « Envoyer des applis » : choisissez des fichiers .apk ou des applis installées sur ce téléphone ; elles sont envoyées par le câble et installées sur la tablette.", 13, MUTED, false));
         updStatusView = tv(updMsg, 15, TEXT, false);
         c.addView(updStatusView);
         updBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -1210,102 +1284,7 @@ public class MainActivity extends Activity {
             extra.onTree(data.getData());
             return;
         }
-        if (req == REQ_APK && res == RESULT_OK && data != null && data.getData() != null) confirmInstallApk(data.getData());
-    }
-
-    static String installError(String out) {
-        if (out.contains("VERSION_DOWNGRADE")) return "La tablette a déjà une version plus récente de cette appli.";
-        if (out.contains("UPDATE_INCOMPATIBLE") || out.contains("SIGNATURE")) return "Cette appli a une signature différente de celle installée. Désinstallez d'abord l'ancienne.";
-        if (out.contains("INSUFFICIENT_STORAGE")) return "Plus assez de place sur la tablette.";
-        if (out.contains("OLDER_SDK")) return "Cette appli est trop récente pour la version d'Android de la tablette.";
-        if (out.contains("NO_MATCHING_ABIS")) return "Cette appli n'est pas compatible avec le processeur de la tablette.";
-        if (out.contains("INVALID_APK") || out.contains("PARSE")) return "Le fichier n'est pas une appli valide.";
-        return "La tablette a refusé : " + out.trim();
-    }
-
-    /** Rien n'est installé sur la tablette sans que le nom et la taille du fichier aient été montrés et confirmés. */
-    void confirmInstallApk(final Uri uri) {
-        String name = "fichier";
-        long size = -1;
-        try (Cursor cu = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
-            if (cu != null && cu.moveToFirst()) {
-                if (!cu.isNull(0)) name = cu.getString(0);
-                if (!cu.isNull(1)) size = cu.getLong(1);
-            }
-        } catch (Exception ignored) {
-        }
-        String taille = size > 0 ? String.format(java.util.Locale.FRANCE, "%.1f Mo", size / 1048576.0) : "taille inconnue";
-        ask("Installer sur la tablette ?", name + " (" + taille + ")\n\nSera installé sur : " + link.label
-                + "\nSi une appli du même nom existe déjà, elle sera remplacée (ses données sont gardées).", "Installer", () -> installApk(uri));
-    }
-
-    void installApk(Uri uri) {
-        if (!licensed()) {
-            info("Licence", "Cette fonction demande une licence.");
-            return;
-        }
-        if (!link.isConnected()) {
-            info("Tablette", "Connectez d'abord la tablette.");
-            return;
-        }
-        setUpd("Préparation…", 0);
-        io.execute(() -> {
-            try {
-                long size = -1;
-                try (Cursor cu = getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
-                    if (cu != null && cu.moveToFirst()) size = cu.getLong(0);
-                }
-                if (size <= 0) {
-                    try (AssetFileDescriptor f = getContentResolver().openAssetFileDescriptor(uri, "r")) {
-                        if (f != null) size = f.getLength();
-                    }
-                }
-                try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    if (in == null || size <= 0 || in.read() != 'P' || in.read() != 'K') {
-                        setUpd("", -1);
-                        ui.post(() -> info("Fichier refusé", "Ce fichier n'est pas une appli (.apk)."));
-                        return;
-                    }
-                }
-                final long fsize = size;
-                final fr.doctablette.adb.AdbConnection cx = link.cx;
-                if (cx == null) throw new IOException("Pas de connexion");
-                cx.setProgress(sent -> setUpd("Envoi vers la tablette… " + (100 * sent / fsize) + " %", (int) (100 * sent / fsize)));
-                String out;
-                try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    out = cx.execWithInput("cmd package install -r -S " + size, in, 900000);
-                }
-                if (!out.contains("Success") && !out.contains("Failure")) {
-                    setUpd("Nouvel essai (méthode 2)…", 0);
-                    try (InputStream in = getContentResolver().openInputStream(uri)) {
-                        cx.execWithInput("head -c " + size + " > /data/local/tmp/dt-install.apk", in, 900000);
-                    }
-                    setUpd("Installation sur la tablette…", -1);
-                    try {
-                        out = link.sh("pm install -r /data/local/tmp/dt-install.apk", 300000);
-                    } finally {
-                        try {
-                            link.sh("rm -f /data/local/tmp/dt-install.apk", 15000);
-                        } catch (IOException ignored) {
-                        }
-                    }
-                }
-                cx.setProgress(null);
-                final String res = out;
-                setUpd("", -1);
-                ui.post(() -> {
-                    if (res.contains("Success")) info("Installé", "L'appli a été installée sur la tablette.");
-                    else info("Installation impossible", installError(res));
-                });
-            } catch (Exception ex) {
-                final IOException e = ex instanceof IOException ? (IOException) ex : new IOException(String.valueOf(ex.getMessage()));
-                setUpd("", -1);
-                ui.post(() -> {
-                    lost(e);
-                    info("Installation interrompue", TabletLink.explain(e));
-                });
-            }
-        });
+        if (req == REQ_APK && res == RESULT_OK && data != null) send.onPicked(data);
     }
 
     // =====================================================================
@@ -1521,8 +1500,9 @@ public class MainActivity extends Activity {
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(a)) {
                 UsbDevice d = i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                 if (link.usbDevice != null && d != null && link.usbDevice.getDeviceName().equals(d.getDeviceName())) {
-                    if (busy) {
+                    if (busy || send.running) {
                         cancel = true;
+                        send.cancel = true;
                         link.abortCurrent();
                     }
                     link.disconnect();
