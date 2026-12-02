@@ -5,3 +5,5 @@ local.properties
 !signing/*.enc
 *.keystore
 out/
+
+graphify-out/
