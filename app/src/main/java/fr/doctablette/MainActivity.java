@@ -211,7 +211,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (stack.size() <= 1) {
-            ask("Quitter ?", "Voulez-vous quitter Doc Tablette ?", "Quitter", this::finish);
+            askQuit();
             return;
         }
         if ((top().equals("FASTBOOT") && extra.fbBusy) || (top().equals("BACKUP") && extra.backupBusy) || (top().equals("SYSTEME") && sys.busy)) {
@@ -368,6 +368,17 @@ public class MainActivity extends Activity {
                 .setTitle(title).setMessage(msg)
                 .setPositiveButton(yes, (d, w) -> onYes.run())
                 .setNegativeButton("Annuler", null).show();
+    }
+
+    private AlertDialog quitDialog;
+
+    /** À l'accueil, la flèche retour propose de fermer l'appli. */
+    void askQuit() {
+        if (quitDialog != null && quitDialog.isShowing()) return;
+        quitDialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Quitter l'application ?").setMessage("Voulez-vous fermer Doc Tablette ?")
+                .setPositiveButton("Quitter", (d, w) -> finishAffinity())
+                .setNegativeButton("Rester", null).show();
     }
 
     void toast(String s) {

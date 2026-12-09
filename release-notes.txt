@@ -1,3 +1,4 @@
+- Flèche retour : à l'accueil, l'appli propose de quitter.
 - Nouveau : « Envoyer des applis ». Branchée par le câble, la tablette reçoit directement les applis que vous choisissez : plusieurs fichiers .apk à la fois, ou des applis déjà installées sur ce téléphone (liste avec icône, recherche, cases à cocher).
 - Les applis livrées en plusieurs morceaux (bundles) sont envoyées et installées en une seule fois.
 - Avant l'envoi, l'appli vérifie que la tablette peut installer chaque appli (version d'Android et processeur). Sinon, elle l'explique en français (par exemple « Cette appli demande Android 8.0, la tablette a Android 7.1 ») et n'envoie rien.
