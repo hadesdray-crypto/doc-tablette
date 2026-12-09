@@ -81,8 +81,8 @@ adb shell settings put system font_scale 1.0
 
 # Quitter demandé une seule fois depuis l'accueil
 adb shell input keyevent KEYCODE_BACK; sleep 1
-texts | grep -q "Voulez-vous quitter" || fail "confirmation « Quitter ? » absente"
-tap_text "Annuler" || true
+texts | grep -q "Voulez-vous fermer" || fail "confirmation « Quitter l'application ? » absente"
+tap_text "Rester" || true
 
 # Rien n'a planté
 adb shell pidof $PKG >/dev/null || fail "l'appli s'est arrêtée"
