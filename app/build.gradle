@@ -15,7 +15,7 @@ android {
         versionCode env('VERSION_CODE', '1').toInteger()
         versionName env('VERSION_NAME', '1.0.0')
         buildConfigField 'String', 'LICENSE_SECRET', "\"${env('LICENSE_SECRET', 'secret-local-de-test')}\""
-        buildConfigField 'String', 'UPDATE_URL', "\"https://github.com/hadesdray-crypto/doc-tablette/releases/latest/download/update.json\""
+        buildConfigField 'String', 'UPDATE_URL', "\"https://github.com/hadesdray-crypto/doc-tablette-maj/releases/latest/download/update.json\""
     }
 
     buildFeatures {
